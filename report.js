@@ -15,6 +15,9 @@ function nextMonthStr(ym) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-01";
 }
 
+let monthExpenses = [];
+let activeBucket = null;
+
 async function loadMonth(ym) {
   document.getElementById("monthTitle").textContent = monthLabel(ym);
   history.replaceState(null, "", "?month=" + ym);
@@ -31,17 +34,48 @@ async function loadMonth(ym) {
   const total = data.reduce((sum, e) => sum + Number(e.amount), 0);
   document.getElementById("monthTotal").textContent = formatMoney(total);
 
+  monthExpenses = data;
+  activeBucket = null;
+  renderBreakdown();
+  renderExpenseList();
+}
+
+function renderBreakdown() {
   const byBucket = {};
-  data.forEach(e => {
+  monthExpenses.forEach(e => {
     const name = e.buckets ? e.buckets.name : "Other";
     byBucket[name] = (byBucket[name] || 0) + Number(e.amount);
   });
-  document.getElementById("breakdownList").innerHTML = Object.entries(byBucket)
+
+  const breakdownList = document.getElementById("breakdownList");
+  breakdownList.innerHTML = Object.entries(byBucket)
     .sort((a, b) => b[1] - a[1])
-    .map(([name, amount]) => `<li><span>${name}</span><span>${formatMoney(amount)}</span></li>`)
+    .map(([name, amount]) => `
+      <li>
+        <button type="button" class="bucketFilterBtn${name === activeBucket ? " active" : ""}" data-name="${name}">${name}</button>
+        <span>${formatMoney(amount)}</span>
+      </li>
+    `)
     .join("") || "<li>No expenses this month</li>";
 
-  document.getElementById("expenseList").innerHTML = data.map(e => {
+  breakdownList.querySelectorAll(".bucketFilterBtn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeBucket = activeBucket === btn.dataset.name ? null : btn.dataset.name;
+      renderBreakdown();
+      renderExpenseList();
+    });
+  });
+}
+
+function renderExpenseList() {
+  document.getElementById("expensesHeading").textContent = activeBucket || "All expenses";
+  document.getElementById("clearFilterBtn").style.display = activeBucket ? "inline" : "none";
+
+  const toShow = activeBucket
+    ? monthExpenses.filter(e => (e.buckets ? e.buckets.name : "Other") === activeBucket)
+    : monthExpenses;
+
+  document.getElementById("expenseList").innerHTML = toShow.map(e => {
     const bucketName = e.buckets ? e.buckets.name : "Other";
     const title = e.item || bucketName;
     const meta = [e.expense_date, bucketName, e.place, e.notes].filter(Boolean).join(" · ");
@@ -56,6 +90,12 @@ async function loadMonth(ym) {
   `;
   }).join("") || "<li>No expenses this month</li>";
 }
+
+document.getElementById("clearFilterBtn").addEventListener("click", () => {
+  activeBucket = null;
+  renderBreakdown();
+  renderExpenseList();
+});
 
 async function init() {
   const { data, error } = await db.from("expenses").select("expense_date");
