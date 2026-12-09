@@ -141,9 +141,8 @@ home screen as a full-screen web app.
   consistently wrong, that's the place to adjust.
 
 ## Next
-- 2026-12-09 migration (3 new columns on `expenses`) has been run in Supabase by Liraz. Still to
-  do: test one ₹ entry on the live deploy (add, check euro value, edit) before 1.1.2027.
-- Rupee support is untested against the real database (local key is stale) — only stubbed-DB tested.
+- 2026-12-09 migration (3 new columns on `expenses`) has been run in Supabase by Liraz. Live ₹ entry
+  tested and working (2026-12-09). Next real check: use it for real in India from 1.1.2027.
 - Liraz to use receipt scanning for real for a while, see how well item/bucket suggestions hold up
   across different stores and messier receipts (crumpled, faded thermal paper, etc.) — revisit the
   prompt in api/scan-receipt.js if accuracy is a recurring problem
