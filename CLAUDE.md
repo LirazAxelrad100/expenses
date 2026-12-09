@@ -141,8 +141,8 @@ home screen as a full-screen web app.
   consistently wrong, that's the place to adjust.
 
 ## Next
-- **Before 1.1.2027: run the 2026-12-09 migration from schema.sql in Supabase SQL Editor** (3 new
-  columns on `expenses`) — rupee entries fail until it's run. Then test one ₹ entry on the live deploy.
+- 2026-12-09 migration (3 new columns on `expenses`) has been run in Supabase by Liraz. Still to
+  do: test one ₹ entry on the live deploy (add, check euro value, edit) before 1.1.2027.
 - Rupee support is untested against the real database (local key is stale) — only stubbed-DB tested.
 - Liraz to use receipt scanning for real for a while, see how well item/bucket suggestions hold up
   across different stores and messier receipts (crumpled, faded thermal paper, etc.) — revisit the
