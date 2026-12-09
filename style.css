@@ -124,7 +124,7 @@ li button {
   width: auto;
 }
 
-#addBucketForm {
+#addBucketForm, #rateForm {
   flex-direction: row;
   padding: 0;
   margin-top: 12px;
@@ -164,6 +164,32 @@ li button {
 }
 
 .fieldRow input, .fieldRow select {
+  flex: 1;
+  min-width: 0;
+}
+
+.fieldRow #currency {
+  flex: 0 0 64px;
+}
+
+.dateRow select {
+  flex: 1;
+  max-width: 160px;
+}
+
+#rateSettings .meta {
+  color: #999;
+  font-size: 12px;
+  margin: 12px 0 0;
+}
+
+#rateForm {
+  align-items: center;
+  font-size: 14px;
+  color: #444;
+}
+
+#rateForm input {
   flex: 1;
   min-width: 0;
 }

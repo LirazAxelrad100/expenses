@@ -65,6 +65,20 @@ home screen as a full-screen web app.
   bucket_id = whatever she picked, where = store name) — no new table needed, since a receipt line
   is just an expense with an item name. This is what finally gives per-item content inside a
   bucket like "Super" instead of just a lump sum. Tested live and working (2026-09-25).
+- Report page bucket filter (2026-10-02): bucket names in "By bucket" on report.html are now
+  clickable — clicking one (e.g. "General") filters "All expenses" below to just that bucket's
+  items, in place (no navigation). Heading changes to the bucket name with a "Show all" to clear;
+  clicking the same bucket again also clears it.
+- **Rupee entry for India trip (2026-12-09)**: small €/₹ switch next to the amount field (also on
+  the scan review screen). Defaults to ₹ for dates 2027-01-01 → 2027-03-23, € otherwise. `amount`
+  is always stored in euros (so totals/reports/category pages are untouched); rupee entries also
+  keep `original_amount`, `original_currency`, `exchange_rate` (₹ per 1 €) — rate is locked at save
+  time. Rate = Liraz's own rate if set (collapsed "Rupee rate" section, saved in localStorage on
+  that device), else the ECB daily rate from api.frankfurter.dev (no key). Chosen because she'll
+  pay in cash, so her actual exchange rate matters more than the market rate. Main page list shows
+  the ₹ amount in the row's subtitle; report/category pages show euros only. Editing a rupee entry
+  keeps its original rate. Euro rows don't send the new columns, so the app still works before
+  the migration is run.
 
 ## Key decisions
 - **Broad buckets, not granular ones** (e.g. "Groceries" not "Vegetables"/"Snacks"/etc). Liraz
@@ -127,6 +141,9 @@ home screen as a full-screen web app.
   consistently wrong, that's the place to adjust.
 
 ## Next
+- **Before 1.1.2027: run the 2026-12-09 migration from schema.sql in Supabase SQL Editor** (3 new
+  columns on `expenses`) — rupee entries fail until it's run. Then test one ₹ entry on the live deploy.
+- Rupee support is untested against the real database (local key is stale) — only stubbed-DB tested.
 - Liraz to use receipt scanning for real for a while, see how well item/bucket suggestions hold up
   across different stores and messier receipts (crumpled, faded thermal paper, etc.) — revisit the
   prompt in api/scan-receipt.js if accuracy is a recurring problem

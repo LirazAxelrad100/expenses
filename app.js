@@ -7,9 +7,77 @@ let bucketOptionsHtml = "";
 let recentExpanded = false;
 const RECENT_PAGE_SIZE = 10;
 
-function formatMoney(n) {
+function formatMoney(n, currency) {
+  if (currency === "INR") {
+    return "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  }
   return "€" + Number(n).toFixed(2);
 }
+
+// --- Rupee support (trip to India) ---
+// Expenses are always stored in euros in `amount`. For rupee entries we also keep
+// original_amount / original_currency / exchange_rate (₹ per 1 €).
+const TRIP_START = "2027-01-01";
+const TRIP_END = "2027-03-23";
+const rateCache = {};
+
+function defaultCurrencyFor(dateStr) {
+  return dateStr >= TRIP_START && dateStr <= TRIP_END ? "INR" : "EUR";
+}
+
+function getMyRate() {
+  try {
+    const v = parseFloat(localStorage.getItem("inrPerEur"));
+    return v > 0 ? v : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Returns ₹ per 1 €: Liraz's own rate if she set one, else the ECB rate for that date.
+async function getInrPerEur(dateStr) {
+  const mine = getMyRate();
+  if (mine) return mine;
+  const day = dateStr > todayStr() ? "latest" : dateStr;
+  if (rateCache[day]) return rateCache[day];
+  const res = await fetch(`https://api.frankfurter.dev/v1/${day}?base=EUR&symbols=INR`);
+  if (!res.ok) throw new Error("rate lookup failed");
+  const data = await res.json();
+  const rate = data.rates && data.rates.INR;
+  if (!rate) throw new Error("no INR rate returned");
+  rateCache[day] = rate;
+  return rate;
+}
+
+function toEur(originalAmount, rate) {
+  return Math.round((Number(originalAmount) / rate) * 100) / 100;
+}
+
+function applyDefaultCurrency() {
+  document.getElementById("currency").value = defaultCurrencyFor(document.getElementById("date").value);
+}
+
+function renderRateSettings() {
+  const mine = getMyRate();
+  document.getElementById("rateInfo").textContent = mine
+    ? `Using your rate: 1 € = ${mine} ₹`
+    : "Using the daily ECB rate. Set your own if you exchange cash.";
+  document.getElementById("clearRateBtn").style.display = mine ? "block" : "none";
+  document.getElementById("myRate").value = mine || "";
+}
+
+document.getElementById("rateForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = parseFloat(document.getElementById("myRate").value);
+  if (!(v > 0)) return;
+  try { localStorage.setItem("inrPerEur", String(v)); } catch (err) { alert("Couldn't save the rate on this device."); }
+  renderRateSettings();
+});
+
+document.getElementById("clearRateBtn").addEventListener("click", () => {
+  try { localStorage.removeItem("inrPerEur"); } catch (err) {}
+  renderRateSettings();
+});
 
 function todayStr() {
   const d = new Date();
@@ -123,7 +191,8 @@ function renderRecentList() {
   recentList.innerHTML = toShow.map(e => {
     const bucketName = e.buckets ? e.buckets.name : "Other";
     const title = e.item || bucketName;
-    const meta = [e.expense_date, bucketName, e.place, e.notes].filter(Boolean).join(" · ");
+    const original = e.original_currency === "INR" ? formatMoney(e.original_amount, "INR") : null;
+    const meta = [e.expense_date, bucketName, e.place, e.notes, original].filter(Boolean).join(" · ");
     return `
     <li>
       <span>
@@ -174,7 +243,9 @@ function startEdit(id) {
 
   editingId = id;
   setSplitMode(false);
-  document.getElementById("amount").value = expense.amount;
+  const isInr = expense.original_currency === "INR";
+  document.getElementById("currency").value = isInr ? "INR" : "EUR";
+  document.getElementById("amount").value = isInr ? expense.original_amount : expense.amount;
   document.getElementById("date").value = expense.expense_date || todayStr();
   document.getElementById("item").value = expense.item || "";
   document.getElementById("bucket").value = expense.bucket_id || "";
@@ -212,6 +283,7 @@ function stopEditing() {
   editingId = null;
   document.getElementById("expenseForm").reset();
   document.getElementById("date").value = todayStr();
+  applyDefaultCurrency();
   document.getElementById("submitBtn").textContent = "Add expense";
   document.getElementById("cancelEditBtn").style.display = "none";
   setSplitMode(false);
@@ -227,6 +299,9 @@ document.getElementById("expenseForm").addEventListener("submit", async (e) => {
   const isSplit = document.getElementById("splitToggle").checked;
 
   const expenseDate = document.getElementById("date").value;
+  const currency = document.getElementById("currency").value;
+  const editedExpense = editingId ? recentExpenses.find(x => x.id === editingId) : null;
+  const wasInr = editedExpense && editedExpense.original_currency === "INR";
 
   const firstRow = {
     amount: document.getElementById("amount").value,
@@ -237,22 +312,45 @@ document.getElementById("expenseForm").addEventListener("submit", async (e) => {
     expense_date: expenseDate
   };
 
+  const extraRows = isSplit ? [...document.querySelectorAll(".splitRow")].map(row => ({
+    amount: row.querySelector(".splitAmount").value,
+    bucket_id: row.querySelector(".splitBucket").value,
+    item, place: place || null, notes: notes || null,
+    expense_date: expenseDate
+  })) : [];
+  const allRows = [firstRow, ...extraRows];
+
+  if (isSplit && allRows.some(r => !r.amount || !r.bucket_id)) {
+    alert("Fill in an amount and a bucket for each row.");
+    return;
+  }
+
+  if (currency === "INR") {
+    let rate;
+    try {
+      // Editing an existing rupee entry keeps its original rate, so fixing a typo doesn't shift the euro value.
+      rate = wasInr && !isSplit ? Number(editedExpense.exchange_rate) : await getInrPerEur(expenseDate);
+    } catch (err) {
+      console.error(err);
+      alert("Couldn't get the exchange rate. Check your connection, or set your own rate under \"Rupee rate\".");
+      return;
+    }
+    allRows.forEach(r => {
+      r.original_amount = r.amount;
+      r.original_currency = "INR";
+      r.exchange_rate = rate;
+      r.amount = toEur(r.original_amount, rate);
+    });
+  } else if (wasInr) {
+    // switched an old rupee entry back to euros
+    firstRow.original_amount = null;
+    firstRow.original_currency = null;
+    firstRow.exchange_rate = null;
+  }
+
   let error;
 
   if (isSplit) {
-    const extraRows = [...document.querySelectorAll(".splitRow")].map(row => ({
-      amount: row.querySelector(".splitAmount").value,
-      bucket_id: row.querySelector(".splitBucket").value,
-      item, place: place || null, notes: notes || null,
-      expense_date: expenseDate
-    }));
-    const allRows = [firstRow, ...extraRows];
-
-    if (allRows.some(r => !r.amount || !r.bucket_id)) {
-      alert("Fill in an amount and a bucket for each row.");
-      return;
-    }
-
     ({ error } = await db.from("expenses").insert(allRows));
   } else {
     ({ error } = editingId
@@ -266,8 +364,14 @@ document.getElementById("expenseForm").addEventListener("submit", async (e) => {
   await loadExpenses();
 });
 
+document.getElementById("date").addEventListener("change", () => {
+  if (!editingId) applyDefaultCurrency();
+});
+
 (async function init() {
   document.getElementById("date").value = todayStr();
+  applyDefaultCurrency();
+  renderRateSettings();
   await loadBuckets();
   await loadExpenses();
 })();

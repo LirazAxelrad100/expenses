@@ -43,6 +43,12 @@ grant select, insert, update, delete on expenses to anon, authenticated;
 -- alter table expenses add constraint expenses_bucket_id_fkey
 --   foreign key (bucket_id) references buckets(id) on delete set null;
 
+-- MIGRATION (2026-12-09): run this once in Supabase SQL Editor BEFORE logging
+-- rupee expenses. `amount` stays in euros; these keep the original rupee entry.
+-- alter table expenses add column original_amount numeric;
+-- alter table expenses add column original_currency text;
+-- alter table expenses add column exchange_rate numeric; -- rupees per 1 euro
+
 -- starter buckets, edit anytime from the app
 insert into buckets (name) values
   ('Groceries'),

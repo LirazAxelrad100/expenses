@@ -31,6 +31,10 @@
         Date
         <input type="date" id="scanDate">
       </label>
+      <label class="dateRow">
+        Prices in
+        <select id="scanCurrency"><option value="EUR">€</option><option value="INR">₹</option></select>
+      </label>
       <input type="text" id="scanPlace" placeholder="Where (e.g. store name)">
       <ul id="scanItems"></ul>
       <button type="button" id="scanSaveBtn"></button>
@@ -41,6 +45,7 @@
   <form id="expenseForm">
     <div class="fieldRow">
       <input type="number" id="amount" step="0.01" min="0" placeholder="Amount" required>
+      <select id="currency" aria-label="Currency"><option value="EUR">€</option><option value="INR">₹</option></select>
       <select id="bucket" required></select>
     </div>
 
@@ -76,6 +81,17 @@
     <button type="button" id="showMoreExpenses" class="linkBtn" style="display:none"></button>
   </section>
 
+  <details id="rateSettings">
+    <summary>Rupee rate</summary>
+    <p id="rateInfo" class="meta"></p>
+    <form id="rateForm">
+      <span>1 € =</span>
+      <input type="number" id="myRate" step="0.01" min="0" placeholder="₹" required>
+      <button type="submit">Save</button>
+    </form>
+    <button type="button" id="clearRateBtn" class="linkBtn">Use daily rate</button>
+  </details>
+
   <details id="manageBuckets">
     <summary>Manage buckets</summary>
     <ul id="bucketList"></ul>
@@ -89,7 +105,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="app.js?v=10"></script>
-<script src="scan.js?v=1"></script>
+<script src="app.js?v=11"></script>
+<script src="scan.js?v=2"></script>
 </body>
 </html>

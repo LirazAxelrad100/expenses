@@ -1,5 +1,5 @@
 // Photo -> AI-read receipt items -> review screen -> saved as expense rows.
-// Relies on globals from app.js: db, buckets, bucketOptionsHtml, formatMoney, todayStr, loadExpenses.
+// Relies on globals from app.js: db, buckets, bucketOptionsHtml, formatMoney, todayStr, loadExpenses, defaultCurrencyFor, getInrPerEur, toEur.
 
 let scannedItems = [];
 
@@ -74,7 +74,7 @@ function renderScanItems() {
 function updateScanSaveLabel() {
   const total = scannedItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
   document.getElementById("scanSaveBtn").textContent =
-    scannedItems.length ? `Save ${scannedItems.length} items (${formatMoney(total)})` : "Save";
+    scannedItems.length ? `Save ${scannedItems.length} items (${formatMoney(total, document.getElementById("scanCurrency").value)})` : "Save";
 }
 
 function openScanReview(parsed) {
@@ -85,6 +85,7 @@ function openScanReview(parsed) {
   }));
 
   document.getElementById("scanDate").value = parsed.date || todayStr();
+  document.getElementById("scanCurrency").value = defaultCurrencyFor(document.getElementById("scanDate").value);
   document.getElementById("scanPlace").value = parsed.store || "";
   renderScanItems();
   document.getElementById("scanReview").style.display = "block";
@@ -135,6 +136,12 @@ document.getElementById("scanFileInput").addEventListener("change", async (e) =>
   }
 });
 
+document.getElementById("scanDate").addEventListener("change", () => {
+  document.getElementById("scanCurrency").value = defaultCurrencyFor(document.getElementById("scanDate").value);
+  updateScanSaveLabel();
+});
+document.getElementById("scanCurrency").addEventListener("change", updateScanSaveLabel);
+
 document.getElementById("scanCancelBtn").addEventListener("click", closeScanReview);
 
 document.getElementById("scanSaveBtn").addEventListener("click", async () => {
@@ -148,14 +155,35 @@ document.getElementById("scanSaveBtn").addEventListener("click", async () => {
   const place = document.getElementById("scanPlace").value.trim() || null;
   const expenseDate = document.getElementById("scanDate").value || todayStr();
 
-  const rows = scannedItems.map(it => ({
-    amount: it.price,
-    item: it.name.trim() || null,
-    bucket_id: it.bucketId,
-    place,
-    notes: null,
-    expense_date: expenseDate
-  }));
+  const currency = document.getElementById("scanCurrency").value;
+  let rate = null;
+  if (currency === "INR") {
+    try {
+      rate = await getInrPerEur(expenseDate);
+    } catch (err) {
+      console.error(err);
+      alert("Couldn't get the exchange rate. Check your connection, or set your own rate under \"Rupee rate\".");
+      return;
+    }
+  }
+
+  const rows = scannedItems.map(it => {
+    const row = {
+      amount: it.price,
+      item: it.name.trim() || null,
+      bucket_id: it.bucketId,
+      place,
+      notes: null,
+      expense_date: expenseDate
+    };
+    if (currency === "INR") {
+      row.original_amount = it.price;
+      row.original_currency = "INR";
+      row.exchange_rate = rate;
+      row.amount = toEur(it.price, rate);
+    }
+    return row;
+  });
 
   const { error } = await db.from("expenses").insert(rows);
   if (error) {
